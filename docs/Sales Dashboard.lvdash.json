@@ -1,0 +1,88 @@
+{
+  "datasets": [
+    {
+      "name": "9c625edb",
+      "displayName": "Seasonal Store Sales Summary Dataset",
+      "queryLines": [
+        "WITH base AS(\r\n",
+        "    SELECT f.season, s.week_date, ROUND(SUM(s.weekly_sales), 2) AS week_sales\r\n",
+        "    FROM store_demand.store_silver.sales s\r\n",
+        "    JOIN store_demand.store_silver.features f\r\n",
+        "        ON s.store_id = f.store_id\r\n",
+        "        AND s.week_date = f.week_date\r\n",
+        "    GROUP BY f.season, s.week_date\r\n",
+        ")\r\n",
+        "SELECT\r\n",
+        "    season,\r\n",
+        "    COUNT(week_date) AS num_weeks,\r\n",
+        "    ROUND(SUM(week_sales), 2) AS total_sales,\r\n",
+        "    ROUND(AVG(week_sales), 2) AS avg_sales_per_week,\r\n",
+        "    ROUND(STDDEV(week_sales), 2) AS sales_std,\r\n",
+        "    ROUND(TRY_DIVIDE(STDDEV(week_sales), AVG(week_sales)) * 100, 2) AS cv_pct\r\n",
+        "FROM base\r\n",
+        "GROUP BY season\r\n",
+        "ORDER BY avg_sales_per_week DESC"
+      ]
+    },
+    {
+      "name": "f540bc48",
+      "displayName": "Regional Weekly Sales Aggregated by Store Locations",
+      "queryLines": [
+        "WITH base AS(\r\n",
+        "    SELECT f.region, s.week_date, ROUND(SUM(s.weekly_sales), 2) AS week_sales\r\n",
+        "    FROM store_demand.store_silver.sales s\r\n",
+        "    JOIN store_demand.store_silver.stores f\r\n",
+        "        ON s.store_id = f.store_id\r\n",
+        "    GROUP BY f.region, s.week_date\r\n",
+        ")\r\n",
+        "SELECT\r\n",
+        "    region,\r\n",
+        "    COUNT(week_date) AS num_weeks,\r\n",
+        "    ROUND(SUM(week_sales), 2) AS total_sales,\r\n",
+        "    ROUND(AVG(week_sales), 2) AS avg_sales_per_week,\r\n",
+        "    ROUND(STDDEV(week_sales), 2) AS sales_std,\r\n",
+        "    ROUND(TRY_DIVIDE(STDDEV(week_sales), AVG(week_sales)) * 100, 2) AS cv_pct\r\n",
+        "FROM base\r\n",
+        "GROUP BY region\r\n",
+        "ORDER BY avg_sales_per_week DESC"
+      ]
+    },
+    {
+      "name": "addfb193",
+      "displayName": "Holiday Sales Performance Summary Statistics",
+      "queryLines": [
+        "WITH base AS(\r\n",
+        "    SELECT f.holiday_name, s.week_date, ROUND(SUM(s.weekly_sales), 2) AS week_sales\r\n",
+        "    FROM store_demand.store_silver.sales s\r\n",
+        "    JOIN store_demand.store_silver.features f\r\n",
+        "        ON s.store_id = f.store_id\r\n",
+        "        AND s.week_date = f.week_date\r\n",
+        "    GROUP BY f.holiday_name, s.week_date\r\n",
+        ")\r\n",
+        "SELECT\r\n",
+        "    holiday_name,\r\n",
+        "    COUNT(week_date) AS num_weeks,\r\n",
+        "    ROUND(SUM(week_sales), 2) AS total_sales,\r\n",
+        "    ROUND(AVG(week_sales), 2) AS avg_sales_per_week,\r\n",
+        "    ROUND(STDDEV(week_sales), 2) AS sales_std,\r\n",
+        "    ROUND(TRY_DIVIDE(STDDEV(week_sales), AVG(week_sales)) * 100, 2) AS cv_pct\r\n",
+        "FROM base\r\n",
+        "GROUP BY holiday_name\r\n",
+        "ORDER BY avg_sales_per_week DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "c818566d",
+      "displayName": "Untitled page",
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
