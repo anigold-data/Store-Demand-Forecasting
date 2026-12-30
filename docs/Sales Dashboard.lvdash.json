@@ -65,23 +65,2694 @@
         "    ROUND(SUM(week_sales), 2) AS total_sales,\r\n",
         "    ROUND(AVG(week_sales), 2) AS avg_sales_per_week,\r\n",
         "    ROUND(STDDEV(week_sales), 2) AS sales_std,\r\n",
-        "    ROUND(TRY_DIVIDE(STDDEV(week_sales), AVG(week_sales)) * 100, 2) AS cv_pct\r\n",
+        "    ROUND(TRY_DIVIDE(STDDEV(week_sales), AVG(week_sales)), 2) AS cv\r\n",
         "FROM base\r\n",
         "GROUP BY holiday_name\r\n",
         "ORDER BY avg_sales_per_week DESC"
       ]
+    },
+    {
+      "name": "48f42d54",
+      "displayName": "Correlation Matrix",
+      "queryLines": [
+        "WITH data AS(\r\n",
+        "    SELECT\r\n",
+        "        s.store_id,\r\n",
+        "        s.week_date,\r\n",
+        "        c.store_size,\r\n",
+        "        SUM(s.weekly_sales) AS weekly_sales,\r\n",
+        "        f.temp_,\r\n",
+        "        f.fuel_price,\r\n",
+        "        f.cpi,\r\n",
+        "        f.unemployment\r\n",
+        "    FROM store_demand.store_silver.sales s\r\n",
+        "    JOIN store_demand.store_silver.features f\r\n",
+        "        ON s.store_id = f.store_id AND s.week_date = f.week_date\r\n",
+        "    JOIN store_demand.store_silver.stores c\r\n",
+        "        ON s.store_id = c.store_id\r\n",
+        "    GROUP BY s.store_id, s.week_date, c.store_size, f.temp_, f.fuel_price, f.cpi, f.unemployment   \r\n",
+        "),\r\n",
+        "unpivoted AS(\r\n",
+        "    SELECT store_id, week_date, variable, value\r\n",
+        "    FROM data\r\n",
+        "    UNPIVOT(\r\n",
+        "        value FOR variable IN (\r\n",
+        "            weekly_sales, temp_, store_size, fuel_price, cpi, unemployment\r\n",
+        "            )\r\n",
+        "    )\r\n",
+        ")\r\n",
+        "SELECT\r\n",
+        "    a.variable AS variable_x,\r\n",
+        "    b.variable AS variable_y,\r\n",
+        "    ROUND(CORR(a.value, b.value), 3) AS correlation\r\n",
+        "FROM unpivoted a\r\n",
+        "JOIN unpivoted b\r\n",
+        "    ON a.store_id = b.store_id AND a.week_date = b.week_date\r\n",
+        "GROUP BY a.variable, b.variable;\r\n",
+        "\r\n",
+        "\r\n"
+      ]
+    },
+    {
+      "name": "ee1f00c9",
+      "displayName": "Top Ten Stores Ranked by Sales and Size",
+      "queryLines": [
+        "SELECT\r\n",
+        "    s.store_id,\r\n",
+        "    c.store_size,\r\n",
+        "    SUM(s.weekly_sales) AS total_sales\r\n",
+        "FROM store_demand.store_silver.sales s\r\n",
+        "JOIN store_demand.store_silver.stores c\r\n",
+        "ON s.store_id = c.store_id\r\n",
+        "GROUP BY s.store_id, c.store_size\r\n",
+        "ORDER BY total_sales DESC\r\n",
+        "LIMIT 10;"
+      ]
+    },
+    {
+      "name": "ae288b50",
+      "displayName": "Historical Store Demand Feature Dataset",
+      "queryLines": [
+        "SELECT * \r\n",
+        "FROM store_demand.store_gold.demand_features\r\n",
+        "WHERE NOT is_future"
+      ]
+    },
+    {
+      "name": "4bbd1b86",
+      "displayName": "Monthly Aggregated Store Sales Data Summary",
+      "queryLines": [
+        "SELECT\r\n",
+        "    YEAR(week_date) AS year,\r\n",
+        "    monthname(week_date) AS month,\r\n",
+        "    ROUND(SUM(weekly_sales), 2) AS total_sales\r\n",
+        "FROM store_demand.store_silver.sales\r\n",
+        "GROUP BY YEAR(week_date), monthname(week_date)\r\n",
+        "ORDER BY year, month;"
+      ]
+    },
+    {
+      "name": "0bb8aeaa",
+      "displayName": "Store Weekly Sales Summary by Location",
+      "queryLines": [
+        "SELECT \r\n",
+        "    store_id,\r\n",
+        "    AVG(weekly_sales) AS avg_sales,\r\n",
+        "    SUM(weekly_sales) AS total_sales\r\n",
+        "FROM store_demand.store_silver.sales\r\n",
+        "GROUP BY store_id"
+      ]
+    },
+    {
+      "name": "83f5b55b",
+      "displayName": "Combined Store Sales and Prediction Results Dataset",
+      "queryLines": [
+        "SELECT \r\n",
+        "    l.store_id,\r\n",
+        "    l.week_date,\r\n",
+        "    l.sales,\r\n",
+        "    l.baseline,\r\n",
+        "    c.prediction AS cat_prediction,\r\n",
+        "    l.predicted AS lgbm_prediction\r\n",
+        "FROM store_demand.store_gold.lgbm_test_pred l\r\n",
+        "JOIN store_demand.store_gold.cat_test_pred c\r\n",
+        "ON l.store_id = c.store_id AND l.week_date = c.week_date\r\n"
+      ]
+    },
+    {
+      "name": "2e0e836f",
+      "displayName": "Model Performance Metrics Overview",
+      "queryLines": [
+        "SELECT * \r\n",
+        "FROM store_demand.store_gold.model_metrics"
+      ]
+    },
+    {
+      "name": "8386631f",
+      "displayName": "Forecasted Sales",
+      "queryLines": [
+        "WITH base AS (\r\n",
+        "    SELECT \r\n",
+        "        week_date,\r\n",
+        "        store_id,\r\n",
+        "        sales,\r\n",
+        "        is_holiday,\r\n",
+        "        'Historical' AS sales_type\r\n",
+        "    FROM store_demand.store_gold.demand_features\r\n",
+        "    WHERE NOT is_future\r\n",
+        "\r\n",
+        "    UNION ALL\r\n",
+        "\r\n",
+        "    SELECT\r\n",
+        "        week_date,\r\n",
+        "        store_id,\r\n",
+        "        forecast_sales AS sales,\r\n",
+        "        is_holiday,\r\n",
+        "        'Forecast' AS sales_type\r\n",
+        "    FROM store_demand.store_gold.forecast_13_wks\r\n",
+        "),\r\n",
+        "\r\n",
+        "grid AS (\r\n",
+        "    SELECT\r\n",
+        "        b.week_date,\r\n",
+        "        b.store_id,\r\n",
+        "        b.sales,\r\n",
+        "        b.is_holiday,\r\n",
+        "        b.sales_type,\r\n",
+        "        s.region,\r\n",
+        "        CASE\r\n",
+        "            WHEN MONTH(b.week_date) IN (3, 4, 5) THEN 'Spring'\r\n",
+        "            WHEN MONTH(b.week_date) IN (6, 7, 8) THEN 'Summer'\r\n",
+        "            WHEN MONTH(b.week_date) IN (9, 10, 11) THEN 'Fall'\r\n",
+        "            ELSE 'Winter'\r\n",
+        "        END AS season\r\n",
+        "\r\n",
+        "    FROM base b\r\n",
+        "    LEFT JOIN store_demand.store_silver.stores s\r\n",
+        "        ON b.store_id = s.store_id\r\n",
+        ")\r\n",
+        "\r\n",
+        "SELECT \r\n",
+        "    week_date,\r\n",
+        "    store_id,\r\n",
+        "    sales,\r\n",
+        "    is_holiday,\r\n",
+        "    sales_type,\r\n",
+        "    region, \r\n",
+        "    season\r\n",
+        "FROM grid\r\n",
+        "WHERE sales_type = 'Forecast'\r\n",
+        "ORDER BY week_date;"
+      ]
+    },
+    {
+      "name": "8259a4f2",
+      "displayName": "Weekly Store Sales Historical and Forecast Data",
+      "queryLines": [
+        "WITH base AS (\r\n",
+        "    SELECT \r\n",
+        "        week_date,\r\n",
+        "        store_id,\r\n",
+        "        sales,\r\n",
+        "        is_holiday,\r\n",
+        "        'Historical' AS sales_type\r\n",
+        "    FROM store_demand.store_gold.demand_features\r\n",
+        "    WHERE NOT is_future\r\n",
+        "\r\n",
+        "    UNION ALL\r\n",
+        "\r\n",
+        "    SELECT\r\n",
+        "        week_date,\r\n",
+        "        store_id,\r\n",
+        "        forecast_sales AS sales,\r\n",
+        "        is_holiday,\r\n",
+        "        'Forecast' AS sales_type\r\n",
+        "    FROM store_demand.store_gold.forecast_13_wks\r\n",
+        ")\r\n",
+        "SELECT *\r\n",
+        "FROM base\r\n",
+        "ORDER BY week_date;"
+      ]
+    },
+    {
+      "name": "d135f4fa",
+      "displayName": "Forecast Sales Summary for Card",
+      "queryLines": [
+        "SELECT\r\n",
+        "    SUM(forecast_sales) AS total_forecast_sales,\r\n",
+        "    COUNT(DISTINCT week_date) AS forecast_weeks,\r\n",
+        "    ROUND(\r\n",
+        "        SUM(forecast_sales) / COUNT(DISTINCT week_date),\r\n",
+        "        2\r\n",
+        "    ) AS avg_weekly_sales\r\n",
+        "     \r\n",
+        "FROM store_demand.store_gold.forecast_13_wks"
+      ]
+    },
+    {
+      "name": "c167f6da",
+      "displayName": "LGBM and Catboost Feature Importance",
+      "queryLines": [
+        "WITH base AS(\r\n",
+        "    SELECT\r\n",
+        "        l.column AS feature,\r\n",
+        "        l.importance AS lgbm_importance,\r\n",
+        "        c.importance AS catboost_importance\r\n",
+        "    FROM store_demand.store_gold.lgbm_importance l\r\n",
+        "    JOIN store_demand.store_gold.catboost_importance c\r\n",
+        "        ON l.column = c.column\r\n",
+        "    WHERE l.column <> 'is_future'\r\n",
+        "),\r\n",
+        "normalised AS (\r\n",
+        "    SELECT\r\n",
+        "        feature,\r\n",
+        "        ROUND(\r\n",
+        "            lgbm_importance * 100.0 / SUM(lgbm_importance) OVER (), 2\r\n",
+        "        ) AS lgbm_pct,\r\n",
+        "\r\n",
+        "        ROUND(\r\n",
+        "            catboost_importance * 100.0 / SUM(catboost_importance) OVER (), 2\r\n",
+        "        ) AS catboost_pct\r\n",
+        "\r\n",
+        "    FROM base\r\n",
+        ")\r\n",
+        "\r\n",
+        "SELECT *\r\n",
+        "FROM normalised\r\n",
+        "ORDER BY lgbm_pct DESC;"
+      ]
+    },
+    {
+      "name": "storeid_weeklysales",
+      "displayName": "Store Weekly Sales (Raw)",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT store_id, weekly_sales FROM store_demand.store_silver.sales",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sales_store_size_scatter",
+      "displayName": "Sales and Store Size (Scatter Data)",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT s.store_id, s.weekly_sales AS sales, c.store_size FROM store_demand.store_silver.sales s JOIN store_demand.store_silver.stores c ON s.store_id = c.store_id",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all"
+          }
+        ]
+      }
+    },
+    {
+      "name": "sales_store_size",
+      "displayName": "Sales by Store Size (joined)",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT\n  s.store_id,\n  s.weekly_sales,\n  st.store_size\nFROM store_demand.store_silver.sales s\nJOIN store_demand.store_silver.stores st ON s.store_id = st.store_id\n",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "displayName": "Count",
+            "comment": "Row count for QA"
+          }
+        ]
+      }
     }
   ],
   "pages": [
     {
       "name": "c818566d",
-      "displayName": "Untitled page",
-      "pageType": "PAGE_TYPE_CANVAS"
+      "displayName": "EDA",
+      "layout": [
+        {
+          "widget": {
+            "name": "historical-sales-trend-over-time",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "weekly(week_date)",
+                      "expression": "DATE_TRUNC(\"WEEK\", `week_date`)"
+                    },
+                    {
+                      "name": "sum(sales)",
+                      "expression": "SUM(`sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:left;display:block;\"><span style=\"font-size:14px;font-weight:700\">Historical Sales Trend Over Time</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Overall sales trajectory and spikes across the observed period",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "smooth",
+                "colors": [
+                  "#418F2C"
+                ]
+              },
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "weekly(week_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "displayName": "Week",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(sales)",
+                  "displayName": "Total Sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            },
+            "variables": []
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "b8260bcc",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "<span style=\"font-size: 24px;font-weight: 700;\">Store Demand Forecasting</span>"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly-sales-seasonality",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "4bbd1b86",
+                  "fields": [
+                    {
+                      "name": "sum(total_sales)",
+                      "expression": "SUM(`total_sales`)"
+                    },
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "year",
+                      "expression": "`year`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:left;display:block;\"><span style=\"font-size:14px\">Monthly sales seasonality</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Total monthly sales across years, with darker shading indicating higher volume",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "displayName": "Month",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "year",
+                  "displayName": "Year",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(total_sales)",
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "scheme",
+                      "scheme": "greens"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "sales-variability-holiday",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "addfb193",
+                  "fields": [
+                    {
+                      "name": "holiday_name",
+                      "expression": "`holiday_name`"
+                    },
+                    {
+                      "name": "cv",
+                      "expression": "`cv`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-size: 14px;font-weight: 700;\">Sales Variability (%) by Holiday</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Relative variation around the mean across holiday weeks (higher = less predictable)",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 2
+                  }
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "cv",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "displayName": "Coefficient of Variation(%)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "holiday_name",
+                  "axis": {
+                    "labelAngle": 0,
+                    "hideTitle": true
+                  },
+                  "displayName": "Holiday Name",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "holiday_name",
+                  "displayName": "Holiday Name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "regional-sales-distribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f540bc48",
+                  "fields": [
+                    {
+                      "name": "sum(total_sales)",
+                      "expression": "SUM(`total_sales`)"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 14px;font-weight: 700;\">Regional sales distribution</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#418F2C"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(total_sales)",
+                  "displayName": "Total Sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "region",
+                  "displayName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(total_sales)",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "scheme",
+                      "scheme": "orangered"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 22,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "average-sales",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "addfb193",
+                  "fields": [
+                    {
+                      "name": "sum(avg_sales_per_week)",
+                      "expression": "SUM(`avg_sales_per_week`)"
+                    },
+                    {
+                      "name": "holiday_name",
+                      "expression": "`holiday_name`"
+                    },
+                    {
+                      "name": "avg_sales_per_week",
+                      "expression": "`avg_sales_per_week`"
+                    },
+                    {
+                      "name": "ref2",
+                      "expression": "SUM(`avg_sales_per_week`)"
+                    },
+                    {
+                      "name": "ref1",
+                      "expression": "`holiday_name`"
+                    },
+                    {
+                      "name": "ref3",
+                      "expression": "SUM(`num_weeks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;font-size: 14px;\">Average weekly sales by holiday</span></span>",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(avg_sales_per_week)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "holiday_name",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true,
+                  "text": {
+                    "fieldName": "avg_sales_per_week"
+                  }
+                },
+                "tooltip": {
+                  "content": {
+                    "value": "holiday\\_name: {{ field:ref1 }}\n\nAvg sales per week: {{ field:ref2 }}\n\nTotal weeks: {{ field:ref3 }}",
+                    "fields": [
+                      {
+                        "fieldName": "ref2",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "ref1",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "ref3",
+                        "queryName": "main_query"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "total_sales_card",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "sum(sales)",
+                      "expression": "SUM(`sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Total Sales",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(sales)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#ECFFE6"
+              },
+              "widgetBorderColor": {
+                "light": "#0F9C15"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ea9c6d8a",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "0bb8aeaa",
+                  "fields": [
+                    {
+                      "name": "avg(avg_sales)",
+                      "expression": "AVG(`avg_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Avg Weekly Sales",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(avg_sales)",
+                  "rowNumber": 0,
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "GBP",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    },
+                    "significantFigures": {
+                      "type": "all"
+                    },
+                    "hideGroupSeparator": false
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#0F9C15"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "a7164be9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "countdistinct(store_id)",
+                      "expression": "COUNT(DISTINCT `store_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Stores",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(store_id)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#ECFFE6"
+              },
+              "widgetBorderColor": {
+                "light": "#0F9C15"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "67b2c972",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "countdistinct(dept)",
+                      "expression": "COUNT(DISTINCT `dept`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Departments",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(dept)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#0F9C15"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "average-weekly-sales-season",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "9c625edb",
+                  "fields": [
+                    {
+                      "name": "sum(total_sales)",
+                      "expression": "SUM(`total_sales`)"
+                    },
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "sum(avg_sales_per_week)",
+                      "expression": "SUM(`avg_sales_per_week`)"
+                    },
+                    {
+                      "name": "ref1",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "ref2",
+                      "expression": "SUM(`avg_sales_per_week`)"
+                    },
+                    {
+                      "name": "ref3",
+                      "expression": "SUM(`num_weeks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-size: 14px;font-weight: 700;\">Average weekly sales by season</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Mean weekly volume aggregated across spring, summer, autumn, and winter",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#418F2C"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "season",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(avg_sales_per_week)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(total_sales)",
+                  "legend": {
+                    "position": "top",
+                    "hideTitle": true,
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "scheme",
+                      "scheme": "greens"
+                    },
+                    "reverse": false
+                  }
+                },
+                "tooltip": {
+                  "content": {
+                    "value": "{{ field:ref1 }}\n\nAvg sales per week: {{ field:ref2 }}\n\nTotal weeks: {{ field:ref3 }}",
+                    "fields": [
+                      {
+                        "fieldName": "ref1",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "ref2",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "ref3",
+                        "queryName": "main_query"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "revenue-leaders-top-10-performing-stores",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ee1f00c9",
+                  "fields": [
+                    {
+                      "name": "sum(total_sales)",
+                      "expression": "SUM(`total_sales`)"
+                    },
+                    {
+                      "name": "store_id",
+                      "expression": "`store_id`"
+                    },
+                    {
+                      "name": "ref2",
+                      "expression": "SUM(`total_sales`)"
+                    },
+                    {
+                      "name": "ref3",
+                      "expression": "SUM(`store_size`)"
+                    },
+                    {
+                      "name": "ref1",
+                      "expression": "`store_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;font-size: 14px;\">Revenue Leaders: Top 10 Performing Stores</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Cumulative sales volume across the highest-grossing locations",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#D6A744"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "store_id",
+                  "axis": {
+                    "hideLabels": false
+                  },
+                  "displayName": "Store Id",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(total_sales)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(total_sales)",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "scheme",
+                      "scheme": "greens"
+                    }
+                  }
+                },
+                "tooltip": {
+                  "content": {
+                    "value": "{{ field:ref1 }}\n\nTotal sales: {{ field:ref2 }}\n\nStore size: {{ field:ref3 }}",
+                    "fields": [
+                      {
+                        "fieldName": "ref2",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "ref3",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "ref1",
+                        "queryName": "main_query"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 22,
+            "width": 5,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "relationships-sales-key-features",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "48f42d54",
+                  "fields": [
+                    {
+                      "name": "sum(correlation)",
+                      "expression": "SUM(`correlation`)"
+                    },
+                    {
+                      "name": "variable_x",
+                      "expression": "`variable_x`"
+                    },
+                    {
+                      "name": "variable_y",
+                      "expression": "`variable_y`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;font-size: 14px;\">Relationships Between Sales & Key Features</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Pairwise correlation coefficients highlighting linear relationships and potential multicollinearity",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "variable_x",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "variable_y",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(correlation)",
+                  "legend": {
+                    "title": "Correlation"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 3
+                    },
+                    "significantFigures": {
+                      "type": "exact",
+                      "figures": 3
+                    },
+                    "hideGroupSeparator": false,
+                    "negativeSign": "standard"
+                  },
+                  "scale": {
+                    "type": "quantitative",
+                    "colorRamp": {
+                      "mode": "single-hue",
+                      "baseColor": {
+                        "themeColorType": "visualizationColors",
+                        "position": 3
+                      }
+                    },
+                    "reverse": false
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 28,
+            "width": 7,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "sales-vs-store-size-scatter",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ee1f00c9",
+                  "fields": [
+                    {
+                      "name": "store_id",
+                      "expression": "`store_id`"
+                    },
+                    {
+                      "name": "store_size",
+                      "expression": "`store_size`"
+                    },
+                    {
+                      "name": "total_sales",
+                      "expression": "`total_sales`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"font-size:14px;font-weight:700;\">Store Sales vs. Store Size</span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Relationship between total sales and physical size for top 10 stores",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "store_size",
+                  "displayName": "Store Size",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "total_sales",
+                  "displayName": "Total Sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "store_id",
+                  "displayName": "Store ID",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "tooltip": {
+                  "content": {
+                    "value": "Store: {{ field:store_id }}\nSales: {{ field:total_sales }}\nSize: {{ field:store_size }}",
+                    "fields": [
+                      {
+                        "fieldName": "store_id",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "total_sales",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "store_size",
+                        "queryName": "main_query"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 28,
+            "width": 5,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "global_filters",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "date_slicer",
+            "queries": [
+              {
+                "name": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_week_date",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "week_date",
+                      "expression": "`week_date`"
+                    },
+                    {
+                      "name": "week_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": {
+                  "value": "Date",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "week_date",
+                    "queryName": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_week_date"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "store-id",
+            "queries": [
+              {
+                "name": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_store_id",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "store_id",
+                      "expression": "`store_id`"
+                    },
+                    {
+                      "name": "store_id_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Store Id",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_id",
+                    "queryName": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_store_id"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "store-type",
+            "queries": [
+              {
+                "name": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_store_type",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "store_type",
+                      "expression": "`store_type`"
+                    },
+                    {
+                      "name": "store_type_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Store Type",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "store_type",
+                    "queryName": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_store_type"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "department",
+            "queries": [
+              {
+                "name": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_dept",
+                "query": {
+                  "datasetName": "ae288b50",
+                  "fields": [
+                    {
+                      "name": "dept",
+                      "expression": "`dept`"
+                    },
+                    {
+                      "name": "dept_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Department",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "dept",
+                    "queryName": "dashboards/01f2008532d31f9bb47b4649795fdf52/datasets/01f202bcf816111abeb40b929f8d7736_dept"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 1,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "96f1bd29",
+      "displayName": "Forecast",
+      "layout": [
+        {
+          "widget": {
+            "name": "73a9dce9",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "<span style=\"font-size: 24px;font-weight: 700;\">Sales Forecast Performance</span>"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "sales-forecasting-performance-test-data",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "83f5b55b",
+                  "fields": [
+                    {
+                      "name": "weekly(week_date)",
+                      "expression": "DATE_TRUNC(\"WEEK\", `week_date`)"
+                    },
+                    {
+                      "name": "sum(sales)",
+                      "expression": "SUM(`sales`)"
+                    },
+                    {
+                      "name": "sum(cat_prediction)",
+                      "expression": "SUM(`cat_prediction`)"
+                    },
+                    {
+                      "name": "sum(lgbm_prediction)",
+                      "expression": "SUM(`lgbm_prediction`)"
+                    },
+                    {
+                      "name": "sum(baseline)",
+                      "expression": "SUM(`baseline`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:left;display:block;\"><span style=\"font-size:14px;font-weight:700\">Sales Forecasting Performance on Test Data</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "CatBoost and LightGBM predictions against actuals and baseline",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "smooth"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "weekly(week_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(sales)",
+                      "displayName": "Actual Sales"
+                    },
+                    {
+                      "fieldName": "sum(cat_prediction)",
+                      "displayName": "CatBoost Prediction"
+                    },
+                    {
+                      "fieldName": "sum(lgbm_prediction)",
+                      "displayName": "LightGBM Prediction"
+                    },
+                    {
+                      "fieldName": "sum(baseline)",
+                      "displayName": "Baseline"
+                    }
+                  ]
+                },
+                "color": {
+                  "legend": {
+                    "position": "bottom"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            },
+            "variables": []
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 8,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "6c37fdb4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d135f4fa",
+                  "fields": [
+                    {
+                      "name": "sum(total_forecast_sales)",
+                      "expression": "SUM(`total_forecast_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Total forecasted sales",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(total_forecast_sales)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0FCFF"
+              },
+              "widgetBorderColor": {
+                "light": "#095C85"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "eccf2268",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d135f4fa",
+                  "fields": [
+                    {
+                      "name": "sum(avg_weekly_sales)",
+                      "expression": "SUM(`avg_weekly_sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average weekly forecast",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(avg_weekly_sales)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#095C85"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ed755c58",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d135f4fa",
+                  "fields": [
+                    {
+                      "name": "sum(forecast_weeks)",
+                      "expression": "SUM(`forecast_weeks`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Forecast horizon(weeks)",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(forecast_weeks)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0FCFF"
+              },
+              "widgetBorderColor": {
+                "light": "#095C85"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "92bcbf94",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2e0e836f",
+                  "fields": [
+                    {
+                      "name": "wmae",
+                      "expression": "`wmae`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "CatBoost test WMAE",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "wmae",
+                  "rowNumber": 3
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#095C85"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "wmae-by-model",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2e0e836f",
+                  "fields": [
+                    {
+                      "name": "wmae",
+                      "expression": "`wmae`"
+                    },
+                    {
+                      "name": "models",
+                      "expression": "`models`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-weight: 700;font-size: 14px;\">Forecast Error (WMAE) Across Models</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Lower values mean model performs better",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#529EDF"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "wmae",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "models",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 9,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "historical-sales-future-forecast",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "8259a4f2",
+                  "fields": [
+                    {
+                      "name": "sales_type",
+                      "expression": "`sales_type`"
+                    },
+                    {
+                      "name": "weekly(week_date)",
+                      "expression": "DATE_TRUNC(\"WEEK\", `week_date`)"
+                    },
+                    {
+                      "name": "sum(sales)",
+                      "expression": "SUM(`sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-weight: 700;font-size: 14px;\">Sales Trajectory: Historical Actuals & Projected Forecast</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Past sales trends extended into upcoming periods",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "smooth"
+              },
+              "widgetType": "area",
+              "encodings": {
+                "x": {
+                  "fieldName": "weekly(week_date)",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(sales)",
+                  "displayName": "Total Sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "sales_type",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Forecast",
+                        "color": {
+                          "themeColorType": "visualizationColors",
+                          "position": 2
+                        }
+                      },
+                      {
+                        "value": "Historical",
+                        "color": {
+                          "themeColorType": "selectionColor"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            },
+            "variables": []
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "forecasted-weekly-sales-region",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "8386631f",
+                  "fields": [
+                    {
+                      "name": "sum(sales)",
+                      "expression": "SUM(`sales`)"
+                    },
+                    {
+                      "name": "region",
+                      "expression": "`region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block\"><span style=\"font-weight: 700;font-size: 14px;\">Regional Sales Outlook: Projected Performance</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Projected sales performance across territories",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(sales)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "fieldName": "region",
+                  "legend": {
+                    "title": "Region"
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 22,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "forecasted-sales-seasons",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "8386631f",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "sum(sales)",
+                      "expression": "SUM(`sales`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:center;display:block;\"><span style=\"font-weight: 700;font-size: 14px;\">Forecasted sales across seasons</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Projected total volume across seasonal periods",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#529EDF"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "season",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(sales)",
+                  "displayName": "Total sales",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#BFC1C2"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 15,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "74b475e0",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2e0e836f",
+                  "fields": [
+                    {
+                      "name": "wape%",
+                      "expression": "`wape%`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "CatBoost test WAPE",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "wape%",
+                  "rowNumber": 3
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBackgroundColor": {
+                "light": "#F0FCFF"
+              },
+              "widgetBorderColor": {
+                "light": "#095C85"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d259bc55",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2e0e836f",
+                  "fields": [
+                    {
+                      "name": "improvement%",
+                      "expression": "`improvement%`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": false,
+                "title": {
+                  "value": "Improvement over baseline",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "improvement%",
+                  "rowNumber": 3,
+                  "style": {
+                    "rules": [
+                      {
+                        "condition": {
+                          "operator": "="
+                        },
+                        "foreground": "#00A972"
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            },
+            "specExtensions": {
+              "widgetBorderColor": {
+                "light": "#095C85"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 1,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "catboost-feature-importance-share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c167f6da",
+                  "fields": [
+                    {
+                      "name": "feature",
+                      "expression": "`feature`"
+                    },
+                    {
+                      "name": "catboost_pct",
+                      "expression": "`catboost_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showDescription": true,
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"font-weight:700;font-size:14px\">CatBoost Model: Feature Importance Share</span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Normalized contribution (%) across forecasting features",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 6
+                  }
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "feature",
+                  "axis": {
+                    "hideLabels": false,
+                    "labelAngle": 0
+                  },
+                  "displayName": "Feature",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "catboost_pct",
+                  "displayName": "CatBoost(%)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 9,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "lightgbm-feature-importance-share",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c167f6da",
+                  "fields": [
+                    {
+                      "name": "feature",
+                      "expression": "`feature`"
+                    },
+                    {
+                      "name": "lgbm_pct",
+                      "expression": "`lgbm_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "<span style=\"text-align:left;display:block;\"><span style=\"font-weight:700;font-size:14px\">LightGBM: Feature Importance Share</span></span>",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Normalized contribution (%) across forecasting features",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#CC963F"
+                ]
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "feature",
+                  "axis": {
+                    "hideLabels": false,
+                    "labelAngle": 0
+                  },
+                  "displayName": "Feature",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "lgbm_pct",
+                  "displayName": "LGBM (%)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 22,
+            "width": 9,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {
     "theme": {
-      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+      "canvasBackgroundColor": {
+        "light": "#FAFAFB",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "widgetHeaderAlignment": "LEFT"
     },
     "applyModeEnabled": false
   }
