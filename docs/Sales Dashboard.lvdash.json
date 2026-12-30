@@ -384,6 +384,21 @@
           }
         ]
       }
+    },
+    {
+      "name": "2c048566",
+      "displayName": "Store Sales Aggregated by Size and Location",
+      "queryLines": [
+        "SELECT\r\n",
+        "    s.store_id,\r\n",
+        "    c.store_size,\r\n",
+        "    SUM(s.weekly_sales) AS total_sales\r\n",
+        "FROM store_demand.store_silver.sales s\r\n",
+        "JOIN store_demand.store_silver.stores c\r\n",
+        "ON s.store_id = c.store_id\r\n",
+        "GROUP BY s.store_id, c.store_size\r\n",
+        "ORDER BY total_sales DESC"
+      ]
     }
   ],
   "pages": [
@@ -779,16 +794,16 @@
                   "datasetName": "addfb193",
                   "fields": [
                     {
-                      "name": "sum(avg_sales_per_week)",
-                      "expression": "SUM(`avg_sales_per_week`)"
+                      "name": "avg_sales_per_week",
+                      "expression": "`avg_sales_per_week`"
                     },
                     {
                       "name": "holiday_name",
                       "expression": "`holiday_name`"
                     },
                     {
-                      "name": "avg_sales_per_week",
-                      "expression": "`avg_sales_per_week`"
+                      "name": "sum(avg_sales_per_week)",
+                      "expression": "SUM(`avg_sales_per_week`)"
                     },
                     {
                       "name": "ref2",
@@ -816,21 +831,36 @@
                 }
               },
               "version": 3,
-              "widgetType": "pie",
+              "mark": {
+                "colors": [
+                  {
+                    "themeColorType": "visualizationColors",
+                    "position": 3
+                  }
+                ]
+              },
+              "widgetType": "bar",
               "encodings": {
-                "angle": {
-                  "fieldName": "sum(avg_sales_per_week)",
-                  "scale": {
-                    "type": "quantitative"
-                  },
+                "x": {
+                  "fieldName": "holiday_name",
                   "axis": {
+                    "labelAngle": 0,
                     "hideTitle": true
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y"
+                    }
                   }
                 },
-                "color": {
-                  "fieldName": "holiday_name",
+                "y": {
+                  "fieldName": "sum(avg_sales_per_week)",
+                  "axis": {
+                    "hideTitle": true
+                  },
                   "scale": {
-                    "type": "categorical"
+                    "type": "quantitative"
                   }
                 },
                 "label": {
@@ -1454,6 +1484,9 @@
                     },
                     "reverse": false
                   }
+                },
+                "label": {
+                  "show": true
                 }
               },
               "data": {
@@ -1475,17 +1508,13 @@
         },
         {
           "widget": {
-            "name": "sales-vs-store-size-scatter",
+            "name": "store-sales-vs-store-size-1",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ee1f00c9",
+                  "datasetName": "2c048566",
                   "fields": [
-                    {
-                      "name": "store_id",
-                      "expression": "`store_id`"
-                    },
                     {
                       "name": "store_size",
                       "expression": "`store_size`"
@@ -1501,10 +1530,10 @@
             ],
             "spec": {
               "frame": {
-                "showTitle": true,
                 "showDescription": true,
+                "showTitle": true,
                 "title": {
-                  "value": "<span style=\"font-size:14px;font-weight:700;\">Store Sales vs. Store Size</span>",
+                  "value": "<span style=\"font-size:14px;font-weight:700\">Store Sales vs. Store Size</span>",
                   "fields": []
                 },
                 "description": {
@@ -1513,46 +1542,23 @@
                 }
               },
               "version": 3,
+              "mark": {
+                "opacity": 1
+              },
               "widgetType": "scatter",
               "encodings": {
                 "x": {
                   "fieldName": "store_size",
-                  "displayName": "Store Size",
+                  "displayName": "Store size",
                   "scale": {
                     "type": "quantitative"
                   }
                 },
                 "y": {
                   "fieldName": "total_sales",
-                  "displayName": "Total Sales",
+                  "displayName": "Total sales",
                   "scale": {
                     "type": "quantitative"
-                  }
-                },
-                "color": {
-                  "fieldName": "store_id",
-                  "displayName": "Store ID",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "tooltip": {
-                  "content": {
-                    "value": "Store: {{ field:store_id }}\nSales: {{ field:total_sales }}\nSize: {{ field:store_size }}",
-                    "fields": [
-                      {
-                        "fieldName": "store_id",
-                        "queryName": "main_query"
-                      },
-                      {
-                        "fieldName": "total_sales",
-                        "queryName": "main_query"
-                      },
-                      {
-                        "fieldName": "store_size",
-                        "queryName": "main_query"
-                      }
-                    ]
                   }
                 }
               },
